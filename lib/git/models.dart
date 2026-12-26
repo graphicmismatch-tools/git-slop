@@ -1,6 +1,10 @@
 /// Plain data only: everything here crosses isolate boundaries, so no native handles.
 library;
 
+import 'dart:typed_data';
+
+import 'mesh.dart';
+
 enum ErrorCode { other, noIdentity, unmerged, cancelled, hook }
 
 class GitError implements Exception {
@@ -135,6 +139,32 @@ class FileDiff {
   final List<Hunk> hunks;
   final String? note;
 }
+
+enum PreviewKind { image, video, model }
+
+PreviewKind? previewKind(String path) => switch (path.split('.').last.toLowerCase()) {
+  'png' || 'jpg' || 'jpeg' || 'gif' || 'webp' || 'bmp' || 'ico' || 'svg' => PreviewKind.image,
+  'mp4' || 'm4v' || 'mov' || 'mkv' || 'webm' || 'avi' || 'ogv' || 'mpg' || 'mpeg' => PreviewKind.video,
+  'glb' || 'gltf' || 'obj' || 'stl' => PreviewKind.model,
+  _ => null,
+};
+
+/// One version of a file to look at. Videos are played from [path] if they have a file of their own.
+class Preview {
+  const Preview(this.key, this.size, {this.bytes, this.path, this.mesh, this.note});
+
+  /// Same key, same content.
+  final String key;
+  final int size;
+  final Uint8List? bytes;
+  final String? path;
+  final Mesh? mesh;
+
+  /// Why there is nothing to see.
+  final String? note;
+}
+
+typedef Previews = ({Preview? before, Preview? after});
 
 enum DiffSource { commit, staged, unstaged }
 

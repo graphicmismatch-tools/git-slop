@@ -4,6 +4,7 @@ import '../git/models.dart';
 import '../state.dart';
 import 'commands.dart';
 import 'common.dart';
+import 'preview.dart';
 import 'theme.dart';
 
 class FileLabel extends StatelessWidget {
@@ -220,17 +221,20 @@ class DiffView extends StatelessWidget {
     final rows = <Object>[
       for (final h in diff?.hunks ?? const <Hunk>[]) ...[h, ...h.lines],
     ];
+    final kind = previewKind(f.path), looking = kind != null && (rows.isEmpty || !app.asText);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Row(children: [
           IconButton(tooltip: 'Close file', icon: Icon(context.wide ? Icons.close : Icons.arrow_back, size: 18), onPressed: app.closeFile),
           Expanded(child: FileLabel(f)),
+          if (kind != null && rows.isNotEmpty)
+            IconButton(tooltip: looking ? 'Show text' : 'Show preview', icon: Icon(looking ? Icons.notes : Icons.visibility_outlined, size: 18), onPressed: app.toggleText),
           if (!f.untracked) MenuButton(commands: () => Commands(context, app).inspect(f.path)),
         ]),
       ),
       // Always there when lines can be picked, so picking one does not move the others.
-      if (canPick || conflicted)
+      if (conflicted || canPick && !looking || f.staged && f.unstaged)
         Container(
           constraints: const BoxConstraints(minHeight: 48),
           alignment: Alignment.centerLeft,
@@ -256,7 +260,7 @@ class DiffView extends StatelessWidget {
               ),
               FilledButton(onPressed: () => _markResolved(f), child: const Text('Mark resolved')),
             ],
-            if (canPick && app.lines.isEmpty && (diff?.hunks.isNotEmpty ?? false)) Text('Pick changed lines to ${verb.toLowerCase()} just those.', style: TextStyle(color: context.slop.dim)),
+            if (!looking && canPick && app.lines.isEmpty && (diff?.hunks.isNotEmpty ?? false)) Text('Pick changed lines to ${verb.toLowerCase()} just those.', style: TextStyle(color: context.slop.dim)),
             if (app.lines.isNotEmpty) ...[
               FilledButton(onPressed: () => app.applyLines(app.lines, action), child: Text('$verb ${_lines(app.lines.length)}')),
               if (unstaged) OutlinedButton(onPressed: () => discard({...app.lines}, _lines(app.lines.length)), child: Text('Discard ${_lines(app.lines.length)}')),
@@ -264,9 +268,11 @@ class DiffView extends StatelessWidget {
           ]),
         ),
       const Divider(),
-      if (diff?.note != null) Padding(padding: const EdgeInsets.all(14), child: Text(diff!.note!, style: TextStyle(color: context.slop.dim))),
+      if (diff?.note != null && !looking) Padding(padding: const EdgeInsets.all(14), child: Text(diff!.note!, style: TextStyle(color: context.slop.dim))),
       Expanded(
-        child: diff == null
+        child: looking && app.preview != null
+            ? PreviewView(kind, app.preview!, svg: f.path.toLowerCase().endsWith('.svg'))
+            : diff == null || looking
             ? const Center(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)))
             : ListView.builder(
                 itemCount: rows.length,

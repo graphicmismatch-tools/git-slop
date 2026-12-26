@@ -15,11 +15,13 @@ import 'ui/commands.dart';
 import 'ui/common.dart';
 import 'ui/dialogs.dart';
 import 'ui/history.dart';
+import 'ui/mpv.dart';
 import 'ui/sidebar.dart';
 import 'ui/theme.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  setUpVideo();
   final data = await getApplicationSupportDirectory();
   final String home, clones;
   if (Platform.isAndroid) {

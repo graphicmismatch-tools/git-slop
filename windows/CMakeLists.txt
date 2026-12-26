@@ -87,6 +87,14 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
+# The video decoder, which lib/ui/mpv.dart loads.
+set(LIBMPV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libmpv")
+if(NOT EXISTS "${LIBMPV_DIR}/stamp")
+  message(FATAL_ERROR "Run 'tool/libmpv.sh windows' on Linux or WSL first, which builds the video decoder.")
+endif()
+install(FILES "${LIBMPV_DIR}/libmpv-2.dll" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+install(DIRECTORY "${LIBMPV_DIR}/licenses/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/licenses" COMPONENT Runtime)
+
 # Copy the native assets provided by the hook/build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"

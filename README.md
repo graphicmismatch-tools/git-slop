@@ -6,6 +6,7 @@ A visual git client for Android, Linux, Windows and macOS, from one Flutter code
 
 - **Everyday work:** clone, commit, and one button that offers the next step (publish, pull, push or fetch)
 - **Staging:** by file, hunk or single line, plus amend, undo and stash
+- **Previews:** images, videos and 3D models (GLB, glTF, OBJ, STL), before and after a change
 - **History:** commit graph with search, file history and blame
 - **Branches:** merge, squash merge, rebase, cherry-pick, revert and reset
 - **Interactive rebase:** reorder, reword, squash, fixup and drop
@@ -30,13 +31,15 @@ Keys can be created and imported in the app. On Android they live in private app
 - Hooks need `git` installed and do not run on Android. These run: `pre-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit`, `pre-merge-commit`, `post-merge`, `post-checkout`, `pre-rebase` and `pre-push`. Commits replayed by a rebase, cherry-pick or revert do not trigger the commit hooks.
 - Signatures are made but not checked: history does not show whether a commit is verified.
 - Git LFS file locking and the `git-lfs-transfer` SSH protocol are not supported. Servers that offer LFS over HTTPS, like GitHub and GitLab, work with SSH remotes too.
+- 3D previews show shape, colors and textures, not animations, vertex colors or Draco/meshopt/Basis compression.
+- Android and macOS play videos with the system's own player, so some formats do not play there: Android lacks MPEG-2 and Ogg, macOS most besides MP4 and MOV.
 - Submodules are shown but not updated.
 - From `~/.ssh/config`, only `Host`, `HostName`, `User`, `Port` and `IdentityFile` are read. Jump hosts do not work.
 - macOS builds are Apple Silicon only, and Linux and Windows builds are x64 only, because of the bundled libgit2.
 
 ## Building
 
-Install [Flutter](https://docs.flutter.dev/get-started/install). Linux also needs `clang cmake ninja-build libgtk-3-dev`.
+Install [Flutter](https://docs.flutter.dev/get-started/install). Linux also needs `clang cmake ninja-build libgtk-3-dev`. For Linux and Windows, build the video decoder once with `tool/libmpv.sh` or `tool/libmpv.sh windows`, on Linux or WSL; what it needs is listed at its top.
 
 ```sh
 flutter run                    # this computer
@@ -50,4 +53,4 @@ Without the signing secrets listed in `.github/workflows/release.yml`, each APK 
 
 ## License
 
-MIT, © graphicmismatch
+MIT, © graphicmismatch. The Linux and Windows apps bundle [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org) to play videos, under the LGPL 2.1. `tool/libmpv.sh` names the exact sources and builds them, and the licenses are in the app's `data/licenses` folder.

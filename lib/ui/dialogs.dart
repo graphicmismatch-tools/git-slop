@@ -280,6 +280,12 @@ List<(String, List<String>)> _help(bool touch) {
       'For part of a file, open it, pick the changed lines and stage them, or stage a whole hunk.',
       'Amend last commit replaces your latest commit. Undo last commit takes it back and keeps its changes staged.',
     ]),
+    ('Images, videos and 3D models', [
+      'Open one of these files to see it before and after the change. SVG and other text files have a button at the top to switch to their lines.',
+      '${touch ? 'Pinch' : 'Scroll'} to zoom. Drag a 3D model to turn it, and double-${touch ? 'tap' : 'click'} to go back.',
+      '3D models can be GLB, glTF, OBJ or STL. Animations are not played.',
+      if (Platform.isAndroid || Platform.isMacOS) 'Videos are played by this device, so MP4 always works, but some other formats may not.',
+    ]),
     ('SSH keys and signing in', [
       'Create a key under SSH keys and paste its public half into your account on GitHub, GitLab or your own server. The private half never leaves this device.',
       'The first time you reach a server you are asked to trust it. Compare the fingerprint with the one the server publishes.',

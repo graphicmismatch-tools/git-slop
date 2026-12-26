@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha1;
 import 'package:ffi/ffi.dart';
 import 'package:git2dart/git2dart.dart' hide DiffLine;
 import 'package:git2dart_binaries/git2dart_binaries.dart' show GetLastError, LibGit2Error, git_index_entry, git_object_t, git_oid, libgit2Runtime;
@@ -12,6 +13,7 @@ import 'package:path/path.dart' as p;
 
 import 'diff.dart';
 import 'lfs.dart';
+import 'mesh.dart';
 import 'models.dart';
 import 'sign.dart';
 
@@ -22,6 +24,11 @@ Future<T> background<A, T>(FutureOr<T> Function(A) body, A arg) => Isolate.run((
     return await body(arg);
   } catch (e) {
     return translate(() => throw e);
+  } finally {
+    // git2dart waits for the garbage collector, which never comes for an isolate this short-lived.
+    for (final r in Git._opened) {
+      r.free();
+    }
   }
 });
 
@@ -51,7 +58,10 @@ const _tempRef = 'refs/git-slop/rebase';
 
 /// Every operation on one local repository. All methods block, so call them through [background].
 class Git {
-  Git(this.path, {this.passphrases = const {}, this.skipHooks = false}) : r = Repository.open(path);
+  Git(this.path, {this.passphrases = const {}, this.skipHooks = false}) : r = Repository.open(path) {
+    _opened.add(r);
+  }
+  static final _opened = <Repository>[]; // on this isolate
   final String path;
   final Repository r;
   late final lfs = Lfs(this);
@@ -286,7 +296,13 @@ class Git {
     return out.values.toList()..sort((a, b) => a.path.compareTo(b.path));
   }
 
-  CommitInfo _info(Commit c) => CommitInfo(c.oid.sha, [for (final o in c.parents) o.sha], c.message.trim(), c.author.name, c.author.email, c.author.time);
+  CommitInfo _info(Commit c) {
+    final author = c.author;
+    final info = CommitInfo(c.oid.sha, [for (final o in c.parents) o.sha], c.message.trim(), author.name, author.email, author.time);
+    author.free();
+    return info;
+  }
+
   CommitInfo commitInfo(String sha) => _info(_commit(sha));
 
   /// Newest first. [query] matches message, author or sha; [file] keeps only commits that changed it.
@@ -312,6 +328,9 @@ class Git {
         if (file != null && !_touches(c, file)) continue;
         final info = _info(c);
         if (q.isEmpty || '${info.sha} ${info.author} ${info.email} ${info.message}'.toLowerCase().contains(q)) out.add(info);
+      }
+      for (final c in chunk) {
+        c.free();
       }
       if (chunk.length < 500) break;
     }
@@ -345,7 +364,13 @@ class Git {
 
   Uint8List? _blobBytes(Oid oid, GitFilemode mode) => mode == GitFilemode.commit
       ? utf8.encode('Submodule at ${oid.sha}\n')
-      : Blob.lookup(repo: r, oid: oid).contentBytes;
+      : _read(oid);
+
+  Uint8List _read(Oid oid) {
+    final blob = Blob.lookup(repo: r, oid: oid), bytes = blob.contentBytes;
+    blob.free();
+    return bytes;
+  }
 
   Uint8List? _treeBytes(Tree? tree, String path) {
     if (tree == null || _entry(tree, path) == null) return null;
@@ -372,7 +397,7 @@ class Git {
     if (type == FileSystemEntityType.notFound) return null;
     if (type == FileSystemEntityType.directory) return utf8.encode('Submodule or nested repository\n');
     if (type == FileSystemEntityType.file && lfs.tracks(path)) return lfs.pointerOf(path).bytes;
-    return Blob.lookup(repo: r, oid: Blob.createFromWorkdir(repo: r, relativePath: path)).contentBytes;
+    return _read(Blob.createFromWorkdir(repo: r, relativePath: path));
   }
 
   static FileDiff _compare(Uint8List? a, Uint8List? b) {
@@ -395,6 +420,65 @@ class Git {
           return const FileDiff([], note: 'File is too large to display');
         }
         return _compare(_indexBytes(path), _workBytes(path));
+    }
+  }
+
+  /// The versions [diff] compares, to look at instead.
+  Previews preview(DiffSource source, String path, {String? oldPath, String? sha}) {
+    switch (source) {
+      case DiffSource.commit:
+        final c = _commit(sha!), parent = c.parents.isEmpty ? null : c.parent(0).tree;
+        return (before: _preview(oldPath ?? path, (f) => _treeBytes(parent, f)), after: _preview(path, (f) => _treeBytes(c.tree, f)));
+      case DiffSource.staged:
+        return (before: _preview(path, (f) => _treeBytes(_head?.tree, f)), after: _preview(path, _indexBytes));
+      case DiffSource.unstaged:
+        return (before: _preview(path, _indexBytes), after: _preview(path, null));
+    }
+  }
+
+  /// [stored] reads what git has. Without it the file in the working folder is used.
+  Preview? _preview(String path, Uint8List? Function(String path)? stored) {
+    // The real content, from its own file where there is one so that large videos stay out of memory.
+    ({Uint8List? bytes, File? file})? content(String path) {
+      final own = stored == null ? File(p.join(r.workdir, path)) : null;
+      if (own != null && FileSystemEntity.typeSync(own.path, followLinks: false) != FileSystemEntityType.file) return null;
+      final bytes = own == null ? stored!(path) : own.lengthSync() <= 1024 ? own.readAsBytesSync() : null;
+      if (own == null && bytes == null) return null;
+      final pointer = LfsPointer.parse(bytes);
+      if (pointer == null) return (bytes: bytes, file: own);
+      final large = lfs.object(pointer.oid);
+      if (!large.existsSync()) throw const GitError('This version is in Git LFS and has not been downloaded');
+      return (bytes: null, file: large);
+    }
+
+    var key = '', size = 0;
+    Uint8List? load(String path) {
+      final c = content(path);
+      if (c == null) return null;
+      if ((c.file?.lengthSync() ?? 0) > 200000000) throw const GitError('File is too large to preview');
+      final bytes = c.bytes ?? c.file!.readAsBytesSync();
+      key += sha1.convert(bytes).toString(); // also covers the files a model refers to
+      return bytes;
+    }
+
+    try {
+      if (previewKind(path) == PreviewKind.video) {
+        final c = content(path);
+        if (c == null) return null;
+        if (c.file case final file?) {
+          final stat = file.statSync();
+          return Preview('${file.path} ${stat.size} ${stat.modified.microsecondsSinceEpoch}', stat.size, path: file.path);
+        }
+        return Preview(sha1.convert(c.bytes!).toString(), c.bytes!.length, bytes: c.bytes);
+      }
+      final bytes = load(path);
+      if (bytes == null) return null;
+      size = bytes.length;
+      if (previewKind(path) == PreviewKind.image) return Preview(key, size, bytes: bytes);
+      final mesh = parseMesh(path, bytes, load);
+      return Preview(key, size, mesh: mesh);
+    } on GitError catch (e) {
+      return Preview('$key ${e.message}', size, note: e.message);
     }
   }
 

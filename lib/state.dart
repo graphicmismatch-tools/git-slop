@@ -59,6 +59,10 @@ class AppState extends ChangeNotifier {
   FileChange? file;
   DiffSource source = DiffSource.unstaged;
   FileDiff? diff;
+  Previews? preview;
+
+  /// For files that are both text and something to look at, like SVG.
+  bool asText = false;
   final Set<int> lines = {};
 
   // Commit box
@@ -471,6 +475,7 @@ class AppState extends ChangeNotifier {
   void closeFile() {
     file = null;
     diff = null;
+    preview = null;
     lines.clear();
     notifyListeners();
   }
@@ -479,6 +484,7 @@ class AppState extends ChangeNotifier {
     file = f;
     source = commit != null ? DiffSource.commit : from ?? (f.unstaged ? DiffSource.unstaged : DiffSource.staged);
     diff = null;
+    preview = null;
     await _loadDiff();
   }
 
@@ -501,6 +507,24 @@ class AppState extends ChangeNotifier {
     } on GitError catch (e) {
       if (file == f) diff = FileDiff(const [], note: e.message);
     }
+    notifyListeners();
+    if (previewKind(f.path) == null) return;
+    Previews loaded;
+    try {
+      loaded = await background((a) => Git(a.$1).preview(a.$2, a.$3, oldPath: a.$4, sha: a.$5), (repo!.path, from, f.path, f.oldPath, sha));
+    } on GitError catch (e) {
+      loaded = (before: null, after: Preview('', 0, note: e.message));
+    }
+    if (file != f || source != from || commit?.sha != sha) return;
+    // Keep what did not change, so that a refresh does not restart a video.
+    Preview? keep(Preview? old, Preview? now) => old?.key == now?.key ? old : now;
+    preview = (before: keep(preview?.before, loaded.before), after: keep(preview?.after, loaded.after));
+    notifyListeners();
+  }
+
+  void toggleText() {
+    asText = !asText;
+    lines.clear();
     notifyListeners();
   }
 

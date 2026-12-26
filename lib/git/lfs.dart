@@ -287,8 +287,8 @@ class Lfs {
       for (final d in diff.deltas) {
         if (d.status == GitDelta.deleted || d.newFile.mode == GitFilemode.commit) continue;
         final blob = Blob.lookup(repo: r, oid: d.newFile.oid);
-        if (blob.size > 1024) continue;
-        final pointer = LfsPointer.parse(blob.contentBytes);
+        final pointer = blob.size > 1024 ? null : LfsPointer.parse(blob.contentBytes);
+        blob.free();
         if (pointer != null && pointer.size > 0) want[pointer.oid] = (size: pointer.size, path: d.newFile.path);
       }
     }
