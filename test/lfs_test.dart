@@ -38,6 +38,7 @@ void main() {
   setUpAll(() {
     root = Directory.systemTemp.createTempSync('git-slop-lfs');
     setNativeHome(root.path);
+    File('${root.path}/.gitconfig').writeAsStringSync('[core]\n\tautocrlf = false\n'); // Git for Windows turns it on
     Git.setIdentity(root.path, 'Tester', 'tester@example.com');
     if (hasLfs) sh(['lfs', 'install', '--skip-repo'], root.path);
   });

@@ -41,6 +41,7 @@ void main() {
   setUpAll(() {
     root = Directory.systemTemp.createTempSync('git-slop-test');
     setNativeHome(root.path);
+    File('${root.path}/.gitconfig').writeAsStringSync('[core]\n\tautocrlf = false\n'); // Git for Windows turns it on
     Git.setIdentity(root.path, 'Tester', 'tester@example.com');
   });
   tearDownAll(() => root.deleteSync(recursive: true));
@@ -332,6 +333,7 @@ void main() {
       sh('config gpg.ssh.allowedSignersFile ${root.path}/allowed');
       Git.setSigning(root.path, 'ssh', '$key.pub');
       expect(Git.signing(), (on: true, format: 'ssh', key: '$key.pub'));
+      expect(git.expand('~/x').replaceAll(r'\', '/'), '${root.path}/x');
       write('a', '1\n');
       if (passphrase.isNotEmpty) expect(() => git.commit('locked', everything: true), throwsA(isA<NeedPassphrase>()));
       Git signed() => Git(dir, passphrases: {key: passphrase});

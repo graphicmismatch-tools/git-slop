@@ -30,7 +30,7 @@ Future<void> main(List<String> args) async {
     Libgit2.ownerValidation = false;
     clones = await Permission.manageExternalStorage.isGranted ? sharedCloneDir : p.join((await getExternalStorageDirectory() ?? data).path, 'repositories');
   } else {
-    home = Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME']!;
+    home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE']!; // the order git uses on Windows
     clones = p.join(home, 'git-slop');
   }
   final app = AppState(home: home, dataDir: data.path, cloneDir: clones)..load();

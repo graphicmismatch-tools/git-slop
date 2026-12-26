@@ -114,8 +114,7 @@ class Git {
   }
 
   /// Resolves `~/` in a configured path.
-  String expand(String path) =>
-      path.startsWith('~/') ? p.join(Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'] ?? '', path.substring(2)) : path;
+  String expand(String path) => path.startsWith('~/') ? Config.parsePath(path) : path;
 
   String? get defaultRemote => r.remotes.contains('origin') ? 'origin' : r.remotes.firstOrNull;
 
