@@ -21,7 +21,7 @@ void write(String name, String text) => File('$dir/$name')
   ..writeAsStringSync(text);
 String read(String name) => File('$dir/$name').readAsStringSync();
 String sh(String args) {
-  final r = Process.runSync('git', args.split(' '), workingDirectory: dir, environment: {'HOME': root.path});
+  final r = Process.runSync('git', args.split(' '), workingDirectory: dir, environment: {'HOME': root.path}, stdoutEncoding: utf8);
   if (r.exitCode != 0) fail('git $args: ${r.stderr}');
   return (r.stdout as String).trimRight();
 }
