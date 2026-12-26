@@ -23,7 +23,7 @@ void main() {
   late Directory root;
   late String dir;
   final flag = CancelFlag();
-  Session session([Map<String, (String, String)> logins = const {}]) => Session(home: root.path, passphrases: const {}, logins: logins, cancelFlag: flag.address);
+  Session session([Map<String, (String, String)> logins = const {}]) => Session(home: root.path, passphrases: const {}, logins: logins, worked: {}, cancelFlag: flag.address);
   Git git() => Git(dir);
   String sh(List<String> args, [String? at]) {
     final r = Process.runSync('git', args, workingDirectory: at ?? dir, environment: {'HOME': root.path, 'USERPROFILE': root.path, 'GIT_TERMINAL_PROMPT': '0'});

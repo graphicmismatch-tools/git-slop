@@ -22,7 +22,7 @@ class NeedLogin implements Exception {
 /// Everything a connection needs, gathered up front because libgit2 runs on another isolate.
 /// The SSH and TLS work itself is libssh2's and OpenSSL's.
 class Session {
-  const Session({required this.home, required this.passphrases, required this.logins, required this.cancelFlag, this.progress});
+  const Session({required this.home, required this.passphrases, required this.logins, required this.worked, required this.cancelFlag, this.progress});
   final String home;
 
   /// Private key path to passphrase. Kept in memory only.
@@ -30,6 +30,10 @@ class Session {
 
   /// `https://host` to user name and password or token. Kept in memory only.
   final Map<String, (String, String)> logins;
+
+  /// `user@host:port` to the key that last got in. It goes first next time, because every refused key costs a
+  /// connection and OpenSSH servers block clients that fail too often. New entries are also sent to [progress].
+  final Map<String, String> worked;
 
   /// Address of a native byte. Isolates share native memory, so setting it cancels a running transfer.
   final int cancelFlag;
@@ -88,9 +92,15 @@ T _connect<T>(Session s, String url, _Connect<T> run, {List<String>? rejected}) 
     target = resolveSsh(url, s.home);
     final locked = <String>[];
     final tried = <String>[];
-    for (final (name, credentials) in _identities(s, target, locked)) {
+    final server = '${target.user}@${target.host}:${target.port}', last = s.worked[server];
+    final all = _identities(s, target, locked).toList();
+    for (final (name, credentials) in [...all.where((i) => i.$1 == last), ...all.where((i) => i.$1 != last)]) {
       final result = attempt(target.url, credentials);
-      if (result != null) return result.$1;
+      if (result != null) {
+        s.worked[server] = name;
+        s.progress?.send((server, name));
+        return result.$1;
+      }
       tried.add(name);
     }
     if (locked.isNotEmpty) throw NeedPassphrase(locked.first);
@@ -115,6 +125,17 @@ bool _isAuthFailure(String m) => RegExp(
   caseSensitive: false,
 ).hasMatch(m);
 
+/// An empty agent, which macOS always runs, would cost a connection that never signs in. OpenSSH servers
+/// block clients that do that too often.
+bool _agentHasKeys() {
+  if (!Platform.isWindows && !Platform.environment.containsKey('SSH_AUTH_SOCK')) return false;
+  try {
+    return Process.runSync('ssh-add', ['-l']).exitCode == 0;
+  } on ProcessException {
+    return true; // cannot tell, so let libssh2 ask
+  }
+}
+
 /// Keys to offer, in OpenSSH's order: those named in the config, the agent, the standard files, then any others.
 Iterable<(String, Credentials)> _identities(Session s, SshTarget t, List<String> locked) sync* {
   Iterable<(String, Credentials)> files(Iterable<String> paths) sync* {
@@ -129,7 +150,7 @@ Iterable<(String, Credentials)> _identities(Session s, SshTarget t, List<String>
 
   final dir = p.join(s.home, '.ssh');
   yield* files(t.identityFiles);
-  if (Platform.isWindows || Platform.environment.containsKey('SSH_AUTH_SOCK')) yield ('SSH agent', KeypairFromAgent(t.user));
+  if (_agentHasKeys()) yield ('SSH agent', KeypairFromAgent(t.user));
   final standard = [for (final n in const ['id_ed25519', 'id_ecdsa', 'id_rsa']) p.join(dir, n)];
   final others = [for (final k in listKeys(s.home)) p.join(dir, k.name)];
   yield* files({...standard, ...others}.where((f) => !t.identityFiles.contains(f)));

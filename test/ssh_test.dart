@@ -2,6 +2,7 @@
 @TestOn('linux || mac-os')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -42,10 +43,11 @@ Match user x
     late String home, server;
     late int port;
     Process? daemon;
+    final log = StringBuffer();
     final flag = CancelFlag();
-    final passphrases = <String, String>{};
+    final passphrases = <String, String>{}, worked = <String, String>{};
 
-    Session session() => Session(home: home, passphrases: passphrases, logins: const {}, cancelFlag: flag.address);
+    Session session() => Session(home: home, passphrases: passphrases, logins: const {}, worked: worked, cancelFlag: flag.address);
     String run(String exe, List<String> args, [String? dir]) {
       final r = Process.runSync(exe, args, workingDirectory: dir, environment: {'HOME': home});
       if (r.exitCode != 0) fail('$exe $args: ${r.stderr}');
@@ -58,10 +60,10 @@ Match user x
       await daemon?.exitCode;
       daemon = await Process.start(sshd, [
         '-D', '-e', '-f', '/dev/null', '-p', '$port', '-h', hostKey, //
-        for (final o in ['ListenAddress=127.0.0.1', 'PidFile=none', 'UsePAM=no', 'StrictModes=no', 'PasswordAuthentication=no', 'KbdInteractiveAuthentication=no', 'AuthorizedKeysFile=${root.path}/authorized'])
+        for (final o in ['ListenAddress=127.0.0.1', 'PidFile=none', 'UsePAM=no', 'StrictModes=no', 'PasswordAuthentication=no', 'LogLevel=VERBOSE', 'KbdInteractiveAuthentication=no', 'AuthorizedKeysFile=${root.path}/authorized'])
           ...['-o', o],
       ]);
-      daemon!.stderr.drain<void>();
+      daemon!.stderr.transform(utf8.decoder).listen(log.write);
       for (var i = 0; ; i++) {
         try {
           (await Socket.connect('127.0.0.1', port)).destroy();
@@ -95,11 +97,12 @@ Match user x
     });
 
     test('keys, trust, clone, push, tags and force', () async {
+      addTearDown(() => printOnFailure('sshd said:\n$log'));
       final url = 'ssh://${Platform.environment['USER']}@127.0.0.1:$port$server';
       final work = '${root.path}/work';
 
-      // With an agent running there is something to offer, so the unknown host comes up first.
-      if (!Platform.environment.containsKey('SSH_AUTH_SOCK')) {
+      // With keys in an agent there is something to offer, so the unknown host comes up first.
+      if (Process.runSync('ssh-add', ['-l']).exitCode != 0) {
         expect(() => cloneRepo(session(), url, work), throwsA(isA<GitError>().having((e) => e.message, 'm', contains('No SSH key'))));
       }
 
@@ -127,6 +130,17 @@ Match user x
       git().commit('first', everything: true);
       await git().pushBranch(session(), 'main');
       expect(git().snapshot().branch!.upstream, 'origin/main');
+
+      // One connection per operation, whatever the agent holds: OpenSSH servers block clients that keep
+      // connecting without getting in.
+      Future<int> connections() async {
+        await Future<void>.delayed(const Duration(milliseconds: 300)); // for the log to arrive
+        return 'Connection from'.allMatches('$log').length;
+      }
+
+      final before = await connections();
+      git().fetch(session());
+      expect(await connections(), before + 1);
 
       final sha = run('git', ['rev-parse', 'HEAD'], work);
       git().createTag('v1', sha, 'one');
@@ -170,6 +184,7 @@ Match user x
 
       // A passphrase is requested for a locked key, and works with every common key type.
       for (final type in ['ed25519', 'rsa', 'ecdsa']) {
+        await start('${root.path}/host1'); // forgets the logins that fail here on purpose
         for (final k in listKeys(home)) {
           deleteKey(home, k.name);
         }
@@ -185,6 +200,7 @@ Match user x
         git().fetch(session());
         expect(await sshRun(session(), resolveSsh(url, home), 'echo $type'), '$type\n');
       }
+      await start('${root.path}/host1');
       deleteKey(home, 'mine');
       final locked = generateKey(home, 'mine', 'x', 'pass phrase');
       expect(run('ssh-keygen', ['-y', '-P', 'pass phrase', '-f', '$home/.ssh/mine']).split(' ')[1], locked.publicKey.split(' ')[1]);

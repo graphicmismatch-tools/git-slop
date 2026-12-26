@@ -316,7 +316,7 @@ void main() {
     hook('pre-push', r'cat > .git/pushed; test ! -e .git/no');
     write('.git/no', '');
     final flag = CancelFlag();
-    final session = Session(home: root.path, passphrases: const {}, logins: const {}, cancelFlag: flag.address);
+    final session = Session(home: root.path, passphrases: const {}, logins: const {}, worked: {}, cancelFlag: flag.address);
     await expectLater(git.pushBranch(session, 'topic'), throwsA(isA<GitError>().having((e) => e.code, 'code', ErrorCode.hook)));
     File('$dir/.git/no').deleteSync();
     await git.pushBranch(session, 'topic');

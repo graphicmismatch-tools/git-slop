@@ -225,6 +225,7 @@ class AppState extends ChangeNotifier {
 
   final _passphrases = <String, String>{};
   final _logins = <String, (String, String)>{};
+  final _worked = <String, String>{};
   final _cancel = CancelFlag();
   void cancel() => _cancel.cancel();
 
@@ -251,12 +252,16 @@ class AppState extends ChangeNotifier {
     _cancel.clear();
     final port = ReceivePort()
       ..listen((v) {
+        if (v case (final String server, final String key)) {
+          _worked[server] = key;
+          return;
+        }
         progress = v as double;
         notifyListeners();
       });
     try {
       while (true) {
-        final session = Session(home: home, passphrases: _passphrases, logins: _logins, cancelFlag: _cancel.address, progress: port.sendPort);
+        final session = Session(home: home, passphrases: _passphrases, logins: _logins, worked: _worked, cancelFlag: _cancel.address, progress: port.sendPort);
         try {
           final result = await background((a) => a.$1(a.$2, a.$3), (body, session, arg));
           for (final MapEntry(key: host, value: login) in _logins.entries) {
