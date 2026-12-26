@@ -247,6 +247,7 @@ class RepoPage extends StatelessWidget {
           },
         },
         const SingleActivator(LogicalKeyboardKey.f5): app.refresh,
+        const SingleActivator(LogicalKeyboardKey.f1): () => showHelp(context),
         const SingleActivator(LogicalKeyboardKey.escape): _back,
       },
       child: Focus(

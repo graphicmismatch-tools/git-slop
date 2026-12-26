@@ -251,6 +251,87 @@ class _KeysState extends State<_Keys> {
   }
 }
 
+// ---- Help ----
+
+/// Topics as (title, paragraphs). Menus open differently by touch and by mouse.
+List<(String, List<String>)> _help(bool touch) {
+  final menu = touch ? 'Long-press' : 'Right-click', tap = touch ? 'Tap' : 'Click', ctrl = Platform.isMacOS ? 'Cmd' : 'Ctrl';
+  return [
+    ('Getting started', [
+      'Clone downloads a repository from an SSH or HTTPS address. Open uses one already on this device. Create starts a new, empty one.',
+      'Edit your files in any editor. What you changed shows up under Changes: write a summary and commit.',
+      'The big button at the top always offers the next step: publish, pull, push or fetch.',
+      if (touch) 'Other apps can only see repositories in shared storage. Choose "Let other apps edit files" on the start page before you clone.',
+    ]),
+    ('Finding commands', [
+      '$menu a commit, branch, tag, stash or file to see everything you can do with it.',
+      'The menu at the top right has the rest.${touch ? '' : ' $ctrl+P searches all commands by name.'}',
+    ]),
+    if (!touch)
+      ('Keyboard shortcuts', [
+        '$ctrl+P: command palette',
+        '$ctrl+Enter: commit',
+        'F5 or $ctrl+R: refresh',
+        'Esc: go back',
+        'F1: this help',
+      ]),
+    ('Choosing what to commit', [
+      'With nothing ticked, a commit takes every change. Tick files to commit only those.',
+      'For part of a file, open it, pick the changed lines and stage them, or stage a whole hunk.',
+      'Amend last commit replaces your latest commit. Undo last commit takes it back and keeps its changes staged.',
+    ]),
+    ('SSH keys and signing in', [
+      'Create a key under SSH keys and paste its public half into your account on GitHub, GitLab or your own server. The private half never leaves this device.',
+      'The first time you reach a server you are asked to trust it. Compare the fingerprint with the one the server publishes.',
+      'HTTPS addresses usually need an access token instead of your password.',
+    ]),
+    ('Branches and merging', [
+      'Merge joins two branches with a merge commit. Rebase moves your commits on top of the other branch, for a straight history. Squash and merge brings everything over as one change to commit.',
+      'Interactive rebase, in the menu of a commit, reorders, rewords, combines or drops the commits after it.',
+      'Avoid rewriting commits that others already have. Pushing them again needs a force push, which is refused if there are commits you have not fetched.',
+    ]),
+    ('Conflicts', [
+      'When both sides changed the same lines, the file is marked with ! under Changes. $tap it and pick a side, or fix it in your editor and mark it resolved.',
+      'Then commit or continue to finish. Abort goes back to how things were before you started, and drops uncommitted work.',
+    ]),
+    ('Tags', [
+      'Create a tag from the menu of a commit. With a message it becomes an annotated tag, which records who made it and when.',
+      'Tags stay on this device until you push them, one by one or all together.',
+    ]),
+    ('Stashes', ['A stash sets your uncommitted changes aside. Pop brings them back and removes the stash. Apply brings them back and keeps it.']),
+    ('Large files (Git LFS)', [
+      'Git LFS keeps large files such as images and video out of the history. In the menu of a new file, choose to store its type with Git LFS, then commit .gitattributes too.',
+      'Files download by themselves when you clone, pull or switch branches. If that failed, Changes offers to try again.',
+    ]),
+    ('Commit signing', ['A signature proves a commit is yours. Turn it on under Commit signing, and add the same public key to your git host as a signing key.']),
+    ('Hooks', [
+      touch
+          ? 'Hooks are scripts a project runs before commits and pushes. They do not run on Android.'
+          : 'Hooks are scripts a project runs before commits and pushes, if git is installed. When one refuses, you see its message and can skip it.',
+    ]),
+  ];
+}
+
+Future<void> showHelp(BuildContext context) => showDialog(
+  context: context,
+  builder: (context) => _frame(
+    context,
+    'Help',
+    ListView(shrinkWrap: true, children: [
+      for (final (i, (title, paragraphs)) in _help(Platform.isAndroid).indexed)
+        ExpansionTile(
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+          initiallyExpanded: i == 0,
+          shape: const Border(),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+          childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final t in paragraphs) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(t, style: const TextStyle(height: 1.4)))],
+        ),
+    ]),
+  ),
+);
+
 // ---- Commit signing ----
 
 Future<void> showSigning(BuildContext context, AppState app) => showDialog(

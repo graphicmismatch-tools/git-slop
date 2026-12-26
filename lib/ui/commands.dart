@@ -207,6 +207,7 @@ class Commands {
     Cmd('SSH keys', Icons.key, () => showKeys(context, app)),
     Cmd('Your identity', Icons.badge_outlined, app.editIdentity),
     Cmd('Commit signing', Icons.verified_outlined, () => showSigning(context, app)),
+    Cmd('Help', Icons.help_outline, () => showHelp(context)),
     Cmd('About and licenses', Icons.info_outline, () => showLicensePage(context: context, applicationName: 'git-slop', applicationLegalese: '© 2026 graphicmismatch. MIT licensed.')),
   ];
 

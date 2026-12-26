@@ -15,7 +15,7 @@ A visual git client for Android, Linux, Windows and macOS, from one Flutter code
 - **Commit signing** with an SSH key, or with GPG on desktop
 - **Hooks** on desktop. If one refuses, you see what it said and can skip it
 - **Conflicts:** pick a side per file or fix it in your editor, then continue or abort
-- **Command palette:** Ctrl+P. Commit with Ctrl+Enter, refresh with F5
+- **Command palette:** Ctrl+P. Commit with Ctrl+Enter, refresh with F5, open the in-app help with F1
 
 Right-click (or long-press) a commit, branch, tag, stash or file to see what you can do with it.
 
