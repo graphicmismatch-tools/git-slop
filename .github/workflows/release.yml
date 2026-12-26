@@ -80,7 +80,7 @@ jobs:
         if: matrix.target == 'linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq clang cmake ninja-build libgtk-3-dev openssh-server
+          sudo apt-get install -yq clang cmake ninja-build libgtk-3-dev libpulse0 openssh-server
           sudo mkdir -p /run/sshd
       - if: matrix.target == 'apk'
         uses: actions/setup-java@v4
