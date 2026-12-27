@@ -4,7 +4,7 @@ A visual git client for Android, Linux, Windows and macOS, from one Flutter code
 
 ## What it does
 
-- **Everyday work:** clone, commit, and one button that offers the next step (publish, pull, push or fetch)
+- **Everyday work:** clone into any folder, commit, and one button that offers the next step (publish, pull, push or fetch)
 - **Staging:** by file, hunk or single line, plus amend, undo and stash
 - **Previews:** images, videos and 3D models (GLB, glTF, OBJ, STL), before and after a change
 - **History:** commit graph with search, file history and blame

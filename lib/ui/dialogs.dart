@@ -97,14 +97,116 @@ class _PaletteState extends State<_Palette> {
 // ---- Clone and open ----
 
 Future<void> showClone(BuildContext context, AppState app) async {
-  final a = await app.ask('Clone a repository',
-      message: 'Paste the SSH or HTTPS address. It will be saved in ${app.cloneDir}.',
-      fields: const [Field('Address, like git@github.com:you/project.git'), Field('Folder name', optional: true)], ok: 'Clone');
-  if (a == null) return;
-  final url = a[0].trim();
-  final name = a[1].trim().isNotEmpty ? a[1].trim() : url.split(RegExp(r'[/:\\]')).lastWhere((s) => s.isNotEmpty, orElse: () => '').replaceFirst(RegExp(r'\.git$'), '');
-  if (name.isEmpty || name == '..' || name == '.' || name.contains(RegExp(r'[/\\]'))) return app.notify('That folder name does not work', error: true);
-  await app.clone(url, p.join(app.cloneDir, name));
+  final a = await showDialog<(String, String)>(context: context, builder: (_) => _Clone(app));
+  if (a != null) await app.clone(a.$1, a.$2);
+}
+
+class _Clone extends StatefulWidget {
+  const _Clone(this.app);
+  final AppState app;
+  @override
+  State<_Clone> createState() => _CloneState();
+}
+
+class _CloneState extends State<_Clone> {
+  final url = TextEditingController();
+  late String parent = widget.app.cloneDir;
+  late final folder = TextEditingController(text: parent);
+  bool exact = false; // the user chose this very folder, so the address no longer changes it
+  String? error;
+
+  /// The folder name git would use, or nothing if the address has none yet.
+  String get name {
+    final last = url.text.trim().split(RegExp(r'[/:\\]')).lastWhere((s) => s.isNotEmpty, orElse: () => '').replaceFirst(RegExp(r'\.git$'), '');
+    return last == '.' || last == '..' ? '' : last;
+  }
+
+  bool get ready => url.text.trim().isNotEmpty && folder.text.trim().isNotEmpty && (exact || name.isNotEmpty);
+
+  void suggest() => setState(() {
+    if (exact) return;
+    folder.text = p.join(parent, name);
+    error = null;
+  });
+
+  static bool isEmpty(String path) {
+    try {
+      return Directory(path).listSync().isEmpty;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<void> choose() async {
+    final picked = await pickFolder(context, widget.app, 'Choose');
+    if (picked == null || !mounted) return;
+    // An empty folder was most likely made for this repository. Others get a new folder inside.
+    exact = isEmpty(picked);
+    if (exact) folder.text = picked;
+    parent = picked;
+    error = null;
+    suggest();
+  }
+
+  void submit() {
+    if (!ready) return;
+    var path = folder.text.trim();
+    if (path == '~' || path.startsWith('~/')) path = p.join(widget.app.home, path.substring(path.length > 1 ? 2 : 1));
+    path = p.normalize(path);
+    if (!p.isAbsolute(path)) return setState(() => error = 'Enter the full path');
+    final type = FileSystemEntity.typeSync(path);
+    if (type != FileSystemEntityType.notFound && !isEmpty(path)) return setState(() => error = 'This already exists and is not an empty folder');
+    Navigator.pop(context, (url.text.trim(), path));
+  }
+
+  @override
+  void dispose() {
+    url.dispose();
+    folder.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Clone a repository', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+    content: SizedBox(
+      width: 520,
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: TextField(
+              controller: url,
+              autofocus: true,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'SSH or HTTPS address', hintText: 'git@github.com:you/project.git'),
+              onChanged: (_) => suggest(),
+              onSubmitted: (_) => submit(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: folder,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Clone into this folder',
+              errorText: error,
+              suffixIcon: IconButton(tooltip: 'Choose a folder', icon: const Icon(Icons.folder_open, size: 18), onPressed: choose),
+            ),
+            onChanged: (_) => setState(() {
+              exact = true;
+              error = null;
+            }),
+            onSubmitted: (_) => submit(),
+          ),
+        ]),
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: ready ? submit : null, child: const Text('Clone')),
+    ],
+  );
 }
 
 Future<String?> pickFolder(BuildContext context, AppState app, String confirm) => Platform.isAndroid
@@ -258,7 +360,7 @@ List<(String, List<String>)> _help(bool touch) {
   final menu = touch ? 'Long-press' : 'Right-click', tap = touch ? 'Tap' : 'Click', ctrl = Platform.isMacOS ? 'Cmd' : 'Ctrl';
   return [
     ('Getting started', [
-      'Clone downloads a repository from an SSH or HTTPS address. Open uses one already on this device. Create starts a new, empty one.',
+      'Clone downloads a repository from an SSH or HTTPS address into the folder you choose. Open uses one already on this device. Create starts a new, empty one.',
       'Edit your files in any editor. What you changed shows up under Changes: write a summary and commit.',
       'The big button at the top always offers the next step: publish, pull, push or fetch.',
       if (touch) 'Other apps can only see repositories in shared storage. Choose "Let other apps edit files" on the start page before you clone.',
